@@ -1,0 +1,133 @@
+<section id="ascat-swath-lesson" aria-labelledby="ascat-swath-title">
+  <h3 id="ascat-swath-title">Gió ở ba ô qua ba lượt quét</h3>
+  <div class="viz-controls" role="group" aria-label="Đại lượng hiển thị">
+    <button class="btn" type="button" data-mode="observed" aria-pressed="true">Gió quan sát</button>
+    <button class="btn" type="button" data-mode="anomaly" aria-pressed="false">Sau khi trừ nền</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <table class="table tabular-nums" aria-describedby="ascat-swath-unit">
+      <thead>
+        <tr>
+          <th scope="col">Lượt</th>
+          <th scope="col">Ô A</th>
+          <th scope="col">Ô B</th>
+          <th scope="col">Ô C</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr data-speed="7,6,2">
+          <th scope="row">Lượt 1 <span class="text-small text-muted">Nền <span data-ref></span></span></th>
+          <td></td><td></td><td></td>
+        </tr>
+        <tr data-speed="8,11,11">
+          <th scope="row">Lượt 2 <span class="text-small text-muted">Nền <span data-ref></span></span></th>
+          <td></td><td></td><td></td>
+        </tr>
+        <tr data-speed="7,8,6">
+          <th scope="row">Lượt 3 <span class="text-small text-muted">Nền <span data-ref></span></span></th>
+          <td></td><td></td><td></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p id="ascat-swath-unit" class="text-small text-muted">Thành phần Đông–Tây · m/s · Tây ← → Đông</p>
+</section>
+
+<style>
+  #ascat-swath-lesson {
+    display: grid;
+    gap: calc(var(--font-size-base) * .65);
+    color: var(--foreground);
+  }
+  #ascat-swath-lesson table {
+    width: 100%;
+    table-layout: fixed;
+    margin: 0;
+  }
+  #ascat-swath-lesson th,
+  #ascat-swath-lesson td {
+    vertical-align: middle;
+  }
+  #ascat-swath-lesson th .text-small {
+    display: block;
+  }
+  #ascat-swath-lesson .ascat-vector {
+    display: block;
+    width: 100%;
+    max-width: 10rem;
+    color: var(--viz-series-1);
+  }
+  #ascat-swath-lesson[data-view="anomaly"] .ascat-vector {
+    color: var(--viz-series-2);
+  }
+  #ascat-swath-lesson .ascat-origin {
+    stroke: var(--border);
+  }
+  #ascat-swath-lesson .ascat-arrow {
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById('ascat-swath-lesson');
+    const buttons = [...root.querySelectorAll('[data-mode]')];
+    const rows = [...root.querySelectorAll('tr[data-speed]')].map((row) => {
+      const speeds = row.dataset.speed.split(',').map(Number);
+      const background = speeds.reduce((sum, speed) => sum + speed, 0) / speeds.length;
+      row.querySelector('[data-ref]').textContent = background;
+      return { speeds, background, cells: [...row.querySelectorAll('td')] };
+    });
+
+    const origin = 25;
+    const drawVector = (value) => {
+      const tip = origin + value * 6;
+      const shoulder = tip - Math.sign(value) * Math.min(7, Math.abs(value) * 3);
+      const headHeight = Math.min(5, Math.abs(value) * 2 + 1);
+      const vector = value === 0
+        ? `<circle cx="${origin}%" cy="10" r="3" fill="currentColor"/>`
+        : `<g class="ascat-arrow">
+            <line x1="${origin}%" x2="${tip}%" y1="10" y2="10"/>
+            <line x1="${shoulder}%" x2="${tip}%" y1="${10 - headHeight}" y2="10"/>
+            <line x1="${shoulder}%" x2="${tip}%" y1="${10 + headHeight}" y2="10"/>
+          </g>`;
+      return `<svg class="ascat-vector" height="20" aria-hidden="true">
+        <line class="ascat-origin" x1="${origin}%" x2="${origin}%" y1="2" y2="18"/>
+        ${vector}
+      </svg>`;
+    };
+
+    function render(mode) {
+      const showAnomalies = mode === 'anomaly';
+      root.dataset.view = showAnomalies ? 'anomaly' : 'observed';
+      for (const button of buttons) {
+        button.setAttribute('aria-pressed', String(button.dataset.mode === root.dataset.view));
+      }
+
+      for (const { speeds, background, cells } of rows) {
+        cells.forEach((cell, index) => {
+          const value = speeds[index] - (showAnomalies ? background : 0);
+          const label = value < 0 ? `−${-value}` : showAnomalies && value > 0 ? `+${value}` : value;
+          cell.innerHTML = `${drawVector(value)}<span>${label}</span>`;
+        });
+      }
+    }
+
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const mode = button.dataset.mode;
+        if (mode === root.dataset.view) return;
+        render(mode);
+        window.openai?.setWidgetState?.({ modelContent: { windMode: mode } })?.catch(() => {});
+      });
+    }
+
+    window.addEventListener('openai:set_globals', (event) => {
+      const state = event.detail?.globals?.widgetState;
+      if (state) render(state.modelContent?.windMode);
+    });
+    render(window.openai?.widgetState?.modelContent?.windMode);
+  })();
+</script>
